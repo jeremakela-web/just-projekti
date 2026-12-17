@@ -37,7 +37,7 @@ exports.handler = async (event) => {
     return { statusCode: 500, body: JSON.stringify({ error: 'Email not configured' }) };
   }
 
-  const type = d.type === 'individual' ? 'Yksityishenkilö' : 'Yritys';
+  const type = d.type === 'private' ? 'Yksityishenkilö' : 'Yritys';
   const categories = Array.isArray(d.service_categories)
     ? d.service_categories.join(', ')
     : d.service_categories;
