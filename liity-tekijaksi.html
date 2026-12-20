@@ -670,10 +670,14 @@ async function submitForm(){
     // Step 3: Stripe Connect onboarding
     document.getElementById('ok-email').textContent=email;
     try{
+      // Palvelin johtaa partnerin istuntotokenista (ei pyynnön partnerId:stä/sähköpostista).
+      // Jos Supabase ei antanut istuntoa (esim. sähköpostivahvistus päällä), Stripe-vaihe
+      // siirtyy myöhemmäksi: heitetään virhe -> ok-screen + ok-stripe-note.
+      if(!accessToken)throw new Error('no session');
       const r=await fetch('https://justapp.fi/.netlify/functions/setup-partner-stripe',{
         method:'POST',
-        headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({partnerId,email,return_url:'https://getjust.fi/liity-tekijaksi?stripe=success',refresh_url:'https://getjust.fi/liity-tekijaksi?stripe=refresh'})
+        headers:{'Content-Type':'application/json','Authorization':'Bearer '+accessToken},
+        body:JSON.stringify({partnerId,return_url:'https://getjust.fi/liity-tekijaksi?stripe=success',refresh_url:'https://getjust.fi/liity-tekijaksi?stripe=refresh'})
       });
       const d=await r.json();
       if(!r.ok)throw new Error(r.status);
