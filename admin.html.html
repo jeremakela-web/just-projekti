@@ -222,6 +222,11 @@ let deleteCustomerId = null;
 const STATUS_LABEL = {pending:'Odottaa',confirmed:'Vahvistettu',completed:'Valmis',cancelled:'Peruutettu'};
 const STATUS_CLS = {pending:'s-pending',confirmed:'s-confirmed',completed:'s-completed',cancelled:'s-cancelled'};
 
+/* ── XSS-suoja: kaikki tietokannasta tuleva arvo escapetaan ennen innerHTML:ää ── */
+function esc(v) { return String(v == null ? '' : v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+// Kuva-URL: vain https:// tai data:image/... (ei javascript:-osoitteita)
+function safeImgSrc(u) { u = String(u == null ? '' : u).trim(); return /^(https:\/\/|data:image\/(png|jpe?g|gif|webp);base64,)/i.test(u) ? u : ''; }
+
 async function adminApi(action, params = {}) {
   const res = await fetch('/.netlify/functions/admin-api', {
     method: 'POST',
@@ -276,7 +281,7 @@ async function loadPartners() {
     partners = await adminApi('getPartners');
     renderPartners();
   } catch(e) {
-    document.getElementById('partners-list').innerHTML = '<div class="loading">Virhe: ' + e.message + '</div>';
+    document.getElementById('partners-list').innerHTML = '<div class="loading">Virhe: ' + esc(e.message) + '</div>';
   }
 }
 
@@ -294,34 +299,35 @@ function renderPartners() {
 
   document.getElementById('partners-list').innerHTML = partners.map(p => {
     const initials = (p.contact_name||'?').split(' ').map(n=>n[0]).join('').toUpperCase().slice(0,2);
-    const avatar = p.avatar_url
-      ? `<img src="${p.avatar_url}" onerror="this.parentNode.innerHTML='${initials}'">`
-      : initials;
+    const av = safeImgSrc(p.avatar_url);
+    const avatar = av
+      ? `<img src="${esc(av)}" data-fb="${esc(initials)}" onerror="this.parentNode.textContent=this.dataset.fb">`
+      : esc(initials);
     const bioText = (p.bio||'').split('\n\nHINNASTO:')[0].trim();
     const created = p.created_at ? new Date(p.created_at).toLocaleDateString('fi-FI') : '–';
     return `
-    <div class="partner-card ${p.active?'':'inactive'}" id="pc-${p.id}">
+    <div class="partner-card ${p.active?'':'inactive'}" id="pc-${Number(p.id)}">
       <div class="pc-top">
         <div class="pc-avatar">${avatar}</div>
         <div class="pc-info">
-          <div class="pc-name">${p.contact_name||'–'}</div>
-          <div class="pc-meta">${p.company_name||'Itsenäinen'} · ${created}</div>
+          <div class="pc-name">${esc(p.contact_name||'–')}</div>
+          <div class="pc-meta">${esc(p.company_name||'Itsenäinen')} · ${created}</div>
         </div>
         <span class="pc-status ${p.active?'active':'inactive'}">${p.active?'● Aktiivinen':'○ Ei aktiivinen'}</span>
       </div>
-      <div class="pc-cats">${p.service_category||'–'}</div>
+      <div class="pc-cats">${esc(p.service_category||'–')}</div>
       <div class="pc-details">
-        <div class="pc-detail"><strong>Sähköposti</strong><br>${p.email||'–'}</div>
-        <div class="pc-detail"><strong>Puhelin</strong><br>${p.phone||'–'}</div>
-        <div class="pc-detail"><strong>Kaupunki</strong><br>${p.city||'–'}</div>
-        <div class="pc-detail"><strong>Arvosana</strong><br>${p.rating||'–'} ⭐ · ${p.job_count||0} työtä</div>
+        <div class="pc-detail"><strong>Sähköposti</strong><br>${esc(p.email||'–')}</div>
+        <div class="pc-detail"><strong>Puhelin</strong><br>${esc(p.phone||'–')}</div>
+        <div class="pc-detail"><strong>Kaupunki</strong><br>${esc(p.city||'–')}</div>
+        <div class="pc-detail"><strong>Arvosana</strong><br>${esc(p.rating||'–')} ⭐ · ${esc(p.job_count||0)} työtä</div>
       </div>
-      ${bioText ? `<div style="font-size:0.75rem;color:var(--sub);margin-bottom:10px;line-height:1.5">${bioText.slice(0,120)}${bioText.length>120?'…':''}</div>` : ''}
+      ${bioText ? `<div style="font-size:0.75rem;color:var(--sub);margin-bottom:10px;line-height:1.5">${esc(bioText.slice(0,120))}${bioText.length>120?'…':''}</div>` : ''}
       <div class="pc-actions">
-        <button class="btn-toggle ${p.active?'deactivate':'activate'}" onclick="toggleActive(${p.id},${p.active})">
+        <button class="btn-toggle ${p.active?'deactivate':'activate'}" onclick="toggleActive(${Number(p.id)},${p.active?'true':'false'})">
           ${p.active ? '⏸ Deaktivoi' : '▶ Aktivoi'}
         </button>
-        <button class="btn-delete" onclick="openDeletePartnerModal(${p.id},'${(p.contact_name||'').replace(/'/g,"\\'")}')">🗑 Poista</button>
+        <button class="btn-delete" data-name="${esc(p.contact_name||'')}" onclick="openDeletePartnerModal(${Number(p.id)},this.dataset.name)">🗑 Poista</button>
       </div>
     </div>`;
   }).join('');
@@ -359,7 +365,7 @@ async function loadCustomers() {
     customers = await adminApi('getCustomers');
     renderCustomers();
   } catch(e) {
-    document.getElementById('customers-list').innerHTML = '<div class="loading">Virhe: ' + e.message + '</div>';
+    document.getElementById('customers-list').innerHTML = '<div class="loading">Virhe: ' + esc(e.message) + '</div>';
   }
 }
 
@@ -376,15 +382,14 @@ function renderCustomers() {
   document.getElementById('customers-list').innerHTML = customers.map(c => {
     const initial = ((c.full_name || c.email || '?').charAt(0)).toUpperCase();
     const created = c.created_at ? new Date(c.created_at).toLocaleDateString('fi-FI') : '–';
-    const safeName = (c.full_name || c.email || '').replace(/'/g, "\\'").replace(/"/g, '&quot;');
     return `
     <div class="cust-card">
       <div class="cust-top">
-        <div class="pc-avatar">${initial}</div>
+        <div class="pc-avatar">${esc(initial)}</div>
         <div class="pc-info">
-          <div class="pc-name">${c.full_name || '<em style="color:var(--sub);font-weight:400">Nimi puuttuu</em>'}</div>
-          <div class="pc-meta">${c.email || '–'}</div>
-          <div class="pc-meta">${c.phone || '<span style="opacity:0.5">Ei puhelinnumeroa</span>'}</div>
+          <div class="pc-name">${c.full_name ? esc(c.full_name) : '<em style="color:var(--sub);font-weight:400">Nimi puuttuu</em>'}</div>
+          <div class="pc-meta">${esc(c.email || '–')}</div>
+          <div class="pc-meta">${c.phone ? esc(c.phone) : '<span style="opacity:0.5">Ei puhelinnumeroa</span>'}</div>
         </div>
         <div class="cust-reg">
           <div class="cust-reg-label">Rekisteröitynyt</div>
@@ -392,10 +397,10 @@ function renderCustomers() {
         </div>
       </div>
       <div class="cust-bottom">
-        <span class="bk-count-badge">${c.booking_count} varausta</span>
+        <span class="bk-count-badge">${Number(c.booking_count)||0} varausta</span>
         <div class="cust-actions">
-          <button class="btn-view-bk" onclick="viewCustomerBookings('${c.id}','${safeName}')">📋 Varaukset</button>
-          <button class="btn-delete" onclick="openDeleteCustomerModal('${c.id}','${safeName}')">🗑 Poista</button>
+          <button class="btn-view-bk" data-id="${esc(c.id)}" data-name="${esc(c.full_name || c.email || '')}" onclick="viewCustomerBookings(this.dataset.id,this.dataset.name)">📋 Varaukset</button>
+          <button class="btn-delete" data-id="${esc(c.id)}" data-name="${esc(c.full_name || c.email || '')}" onclick="openDeleteCustomerModal(this.dataset.id,this.dataset.name)">🗑 Poista</button>
         </div>
       </div>
     </div>`;
@@ -420,15 +425,15 @@ async function viewCustomerBookings(userId, name) {
       return `
       <div class="bk-modal-item">
         <div class="bk-modal-head">
-          <span class="bk-modal-svc">${b.service_type}</span>
-          <span class="bk-badge ${STATUS_CLS[b.status]||'s-pending'}">${STATUS_LABEL[b.status]||b.status}</span>
+          <span class="bk-modal-svc">${esc(b.service_type)}</span>
+          <span class="bk-badge ${STATUS_CLS[b.status]||'s-pending'}">${esc(STATUS_LABEL[b.status]||b.status)}</span>
         </div>
         <div class="bk-modal-date">📅 ${dt}</div>
-        ${b.notes ? `<div class="bk-modal-notes">"${b.notes}"</div>` : ''}
+        ${b.notes ? `<div class="bk-modal-notes">"${esc(b.notes)}"</div>` : ''}
       </div>`;
     }).join('') + '</div>';
   } catch(e) {
-    document.getElementById('cust-bk-list').innerHTML = '<div class="loading">Virhe: ' + e.message + '</div>';
+    document.getElementById('cust-bk-list').innerHTML = '<div class="loading">Virhe: ' + esc(e.message) + '</div>';
   }
 }
 

@@ -466,6 +466,8 @@ function updateMuu(val){
   renderPriceRows();
 }
 
+// XSS-suoja: arvot (myös tekoälyn palauttamat hinnastorivit) escapetaan ennen innerHTML:ää
+function esc(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 function renderPriceRows(){
   const c=document.getElementById('price-rows');
   const T=TRANS[_lang];
@@ -479,14 +481,14 @@ function renderPriceRows(){
     row.className='price-row';
     const rowsHtml=cat.rows.map((r,i)=>`
       <div class="pr-2" style="margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid rgba(0,0,0,0.06)">
-        <div><div class="pr-fl">${T['pr-price']}</div><input type="text" value="${r.price}" placeholder="${T['pr-ph-price']}" oninput="selectedCats['${id}'].rows[${i}].price=this.value"></div>
-        <div><div class="pr-fl">${T['pr-unit']}</div><input type="text" value="${r.unit}" placeholder="${T['pr-ph-unit']}" oninput="selectedCats['${id}'].rows[${i}].unit=this.value"></div>
+        <div><div class="pr-fl">${T['pr-price']}</div><input type="text" value="${esc(r.price)}" placeholder="${T['pr-ph-price']}" oninput="selectedCats['${id}'].rows[${i}].price=this.value"></div>
+        <div><div class="pr-fl">${T['pr-unit']}</div><input type="text" value="${esc(r.unit)}" placeholder="${T['pr-ph-unit']}" oninput="selectedCats['${id}'].rows[${i}].unit=this.value"></div>
       </div>
-      <div class="pr-desc" style="margin-bottom:8px"><div class="pr-fl">${T['pr-desc']}</div><input type="text" value="${r.desc}" placeholder="${T['pr-ph-desc']}" oninput="selectedCats['${id}'].rows[${i}].desc=this.value"></div>
+      <div class="pr-desc" style="margin-bottom:8px"><div class="pr-fl">${T['pr-desc']}</div><input type="text" value="${esc(r.desc)}" placeholder="${T['pr-ph-desc']}" oninput="selectedCats['${id}'].rows[${i}].desc=this.value"></div>
     `).join('');
     row.innerHTML=`
       <div class="pr-head">
-        <span class="pr-cat">${lbl}</span>
+        <span class="pr-cat">${esc(lbl)}</span>
         <button class="pr-rm" onclick="removeCat('${id}')">✕ ${T['pr-remove']}</button>
       </div>
       ${rowsHtml}
