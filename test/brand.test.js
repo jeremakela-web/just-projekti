@@ -29,11 +29,15 @@ test('send-email: ilmoitusviesti ei sisällä sisäistä yhtiönimeä (staattine
   assert.ok(!INTERNAL.test(src));
 });
 
-// Asiakkaille näkyvät alatunnisteet (© Just. · Kansallisvaranto Oy · Y-tunnus ...) on tarkoituksella
-// jätetty ennalleen: juridinen nimi voi olla pakollinen -> Jeren päätös. Merkitty TODO:ksi,
-// jotta testi ei kaada sarjaa mutta muistuttaa asiasta.
-test('asiakassivujen alatunnisteet eivät sisällä sisäistä yhtiönimeä', { todo: 'Jeren päätös: juridinen nimi alatunnisteessa' }, () => {
+// Alatunnisteessa näytetään juridinen nimi ja OIKEA Y-tunnus (Kansallisvaranto Oy, 3254818-5; päätös 20.12.2026).
+// Aiemmin sivuilla oli toisen yhtiön (GB Pro Oy) Y-tunnus 2656481-6.
+test('asiakassivujen alatunnisteessa on oikea Y-tunnus eikä väärää', () => {
   const pages = fs.readdirSync(ROOT).filter((f) => f.endsWith('.html'));
-  const offenders = pages.filter((f) => INTERNAL.test(fs.readFileSync(path.join(ROOT, f), 'utf8')));
-  assert.deepStrictEqual(offenders, []);
+  const withFooter = pages.filter((f) => /class="fcopy"[^>]*>[^<]*Y-tunnus/.test(fs.readFileSync(path.join(ROOT, f), 'utf8')));
+  assert.strictEqual(withFooter.length, 9, 'alatunniste puuttuu joltain sivulta');
+  for (const f of pages) {
+    const src = fs.readFileSync(path.join(ROOT, f), 'utf8');
+    assert.ok(!src.includes('2656481-6'), f + ': väärä Y-tunnus');
+    if (withFooter.includes(f)) assert.ok(src.includes('Y-tunnus: 3254818-5'), f + ': oikea Y-tunnus puuttuu');
+  }
 });
