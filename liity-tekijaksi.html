@@ -263,6 +263,7 @@ nav{background:var(--ink);padding:0 6%;height:56px;display:flex;align-items:cent
   </div>
 
   <div id="submit-status" style="display:none;background:rgba(229,62,62,0.07);border:1px solid rgba(229,62,62,0.25);border-radius:10px;padding:11px 14px;font-size:0.8rem;color:var(--err);margin-bottom:12px;line-height:1.5"></div>
+  <div style="position:absolute;left:-9999px;top:-9999px;height:0;overflow:hidden" aria-hidden="true"><label>Jätä tämä tyhjäksi<input type="text" id="hp-url" name="hp_url" tabindex="-1" autocomplete="off"></label></div>
   <button class="btn-sub" id="submit-btn" onclick="submitForm()">
     <span data-t="submit">Lähetä hakemus →</span>
   </button>
@@ -659,7 +660,7 @@ async function submitForm(){
     }
 
     // Notification email (fire-and-forget)
-    fetch('/.netlify/functions/send-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contact_name:partnerData.contact_name,company_name:partnerData.company_name,email:partnerData.email,phone:partnerData.phone,service_categories:partnerData.service_category,experience:'',type:currentType})}).catch(()=>{});
+    fetch('/.netlify/functions/send-email',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({contact_name:partnerData.contact_name,company_name:partnerData.company_name,email:partnerData.email,phone:partnerData.phone,service_categories:partnerData.service_category,experience:'',type:currentType,hp_url:(document.getElementById('hp-url')||{}).value||''})}).catch(()=>{});
 
     // Hard guard: success screen must NEVER appear without a confirmed partnerId
     if(!partnerId){

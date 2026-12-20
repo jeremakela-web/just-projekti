@@ -9,6 +9,11 @@
 //                         (domainin pitää olla vahvistettu Resendissä)
 //   NOTIFY_EMAIL        — vastaanottaja (oletus: info.getjust@gmail.com)
 
+const { rateLimit, tooMany, envInt } = require('../lib/ratelimit');
+
+const MAX_BODY_BYTES = 10000;
+const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
 const esc = (v) =>
   String(v ?? '')
     .slice(0, 500)
@@ -22,11 +27,36 @@ exports.handler = async (event) => {
     return { statusCode: 405, body: JSON.stringify({ error: 'Method not allowed' }) };
   }
 
+  if ((event.body || '').length > MAX_BODY_BYTES) {
+    return { statusCode: 413, body: JSON.stringify({ error: 'Request too large' }) };
+  }
+
+  // Rate limit per IP (oletus 5 / tunti): ilmoitus lähtee vain oikeasta rekisteröinnistä.
+  const rl = await rateLimit(event, 'sendemail', { limit: envInt('SEND_EMAIL_IP_LIMIT', 5), windowSec: 3600 });
+  if (!rl.allowed) return tooMany(rl);
+
   let d;
   try {
     d = JSON.parse(event.body || '{}');
   } catch {
     return { statusCode: 400, body: JSON.stringify({ error: 'Invalid JSON' }) };
+  }
+  if (!d || typeof d !== 'object' || Array.isArray(d)) {
+    return { statusCode: 400, body: JSON.stringify({ error: 'Invalid body' }) };
+  }
+
+  // Honeypot: ihmiselle näkymätön kenttä. Jos täytetty, kyseessä on botti –
+  // vastataan onnistuneesti mutta ei lähetetä mitään.
+  if (typeof d.hp_url === 'string' && d.hp_url.trim() !== '') {
+    return { statusCode: 200, body: JSON.stringify({ success: true }) };
+  }
+
+  // Pakolliset kentät: yhteyshenkilö ja kelvollinen sähköposti.
+  if (typeof d.contact_name !== 'string' || !d.contact_name.trim() || d.contact_name.length > 200) {
+    return { statusCode: 400, body: JSON.stringify({ error: 'contact_name required' }) };
+  }
+  if (typeof d.email !== 'string' || !EMAIL_RE.test(d.email.trim()) || d.email.length > 200) {
+    return { statusCode: 400, body: JSON.stringify({ error: 'valid email required' }) };
   }
 
   const apiKey = process.env.RESEND_API_KEY;

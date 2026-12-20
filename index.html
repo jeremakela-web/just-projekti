@@ -533,6 +533,7 @@ async function sendChat() {
   document.getElementById('chat-sugs').style.display = 'none';
   addMsg('user', msg);
   chatHistory.push({role:'user', content:msg});
+  if (chatHistory.length > 20) chatHistory = chatHistory.slice(-20); // palvelin hyväksyy enintään 20 viestiä
   const typing = addMsg('typing', '✦ Kirjoittaa...');
   try {
     const res = await fetch('/.netlify/functions/chat', {

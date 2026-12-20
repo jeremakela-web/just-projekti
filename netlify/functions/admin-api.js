@@ -1,3 +1,6 @@
+const crypto = require('crypto');
+const { rateLimit, tooMany } = require('../lib/ratelimit');
+
 const SUPA_URL = 'https://mebuynheutnegvvofnrl.supabase.co';
 
 async function supaFetch(path, options = {}) {
@@ -13,6 +16,18 @@ async function supaFetch(path, options = {}) {
   });
 }
 
+// Vakioaikainen salasanavertailu: verrataan SHA-256-tiivisteitä (sama pituus aina).
+function passwordMatches(given, expected) {
+  if (typeof given !== 'string' || typeof expected !== 'string' || !expected) return false;
+  const a = crypto.createHash('sha256').update(given).digest();
+  const b = crypto.createHash('sha256').update(expected).digest();
+  return crypto.timingSafeEqual(a, b);
+}
+
+// Epäonnistuneiden yritysten lukitus: 5 väärää / 15 min / IP.
+const LOGIN_FAIL_LIMIT = 5;
+const LOGIN_WINDOW_SEC = 900;
+
 exports.handler = async (event) => {
   if (event.httpMethod !== 'POST') {
     return { statusCode: 405, body: 'Method Not Allowed' };
@@ -25,11 +40,24 @@ exports.handler = async (event) => {
     return { statusCode: 400, body: 'Invalid JSON' };
   }
 
-  const { action, adminPassword, ...params } = body;
+  const { action, adminPassword, ...params } = body || {};
 
-  if (!adminPassword || adminPassword !== process.env.ADMIN_PASSWORD) {
+  // Lukitus ensin: liian monen väärän yrityksen jälkeen ei edes tarkisteta salasanaa.
+  const lock = await rateLimit(event, 'adminfail', { limit: LOGIN_FAIL_LIMIT, windowSec: LOGIN_WINDOW_SEC, increment: false });
+  if (!lock.allowed) {
+    await new Promise(r => setTimeout(r, 500));
+    return tooMany(lock);
+  }
+
+  if (!passwordMatches(adminPassword, process.env.ADMIN_PASSWORD)) {
+    await rateLimit(event, 'adminfail', { limit: LOGIN_FAIL_LIMIT, windowSec: LOGIN_WINDOW_SEC, increment: true });
     await new Promise(r => setTimeout(r, 500));
     return { statusCode: 401, body: 'Unauthorized' };
+  }
+
+  // Kirjautumisen tarkistus ilman tietokantakutsua (korvaa erillisen check-password-funktion).
+  if (action === 'ping') {
+    return { statusCode: 200, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ok: true }) };
   }
 
   try {
